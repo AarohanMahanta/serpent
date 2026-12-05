@@ -1,3 +1,6 @@
+import subprocess
+import os
+
 class Codegen:
     def __init__(self, graph):
         self.graph = graph
@@ -19,6 +22,7 @@ class Codegen:
             elif node.op == 'tanh':
                 lines.append(f"    float result = tanh(add);")
             elif node.op == 'fused_add_tanh':
+                lines.append(f"    float mul = x * w;")
                 lines.append(f"    float result = tanh(mul + b);")
             elif node.op == 'fused_mul_add':
                 lines.append(f"    float result = x * w + b;")

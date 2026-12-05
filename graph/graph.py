@@ -39,9 +39,11 @@ class Graph:
         def visit(node_id):
             if node_id in visited:
                 return
+            if node_id not in self.nodes:
+                return
             visited.add(node_id)
             for src, dst in self.edges:
-                if dst == node_id:
+                if dst == node_id and src in self.nodes:
                     visit(src)
             order.append(self.nodes[node_id])
 
