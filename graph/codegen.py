@@ -58,3 +58,8 @@ class Codegen:
 
         print(f"[codegen] compiled successfully → {output_path}")
         return True
+
+    def run(self, output_path="output"):
+        result = subprocess.run([f"./{output_path}"], capture_output=True, text=True)
+        print(f"[codegen] output: {result.stdout.strip()}")
+        return result.stdout.strip()
