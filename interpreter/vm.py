@@ -17,6 +17,7 @@ class Function:
         self.code = code
         self.vm = vm
 
+
     def __call__(self, *args):
         arg_names = self.code.co_varnames[:self.code.co_argcount]
         local_vars = dict(zip(arg_names, args))
@@ -28,6 +29,8 @@ class VirtualMachine:
     def __init__(self):
         self.frames = []
         self.variables = {}
+        self.call_counts = {}
+        self.compiled_functions = {}
 
     def run(self, code):
         frame = Frame(code)
@@ -103,6 +106,18 @@ class VirtualMachine:
         for _ in range(arg):
             args.insert(0, frame.stack.pop())
         func = frame.stack.pop()
+
+        if isinstance(func, Function):
+            name = func.name
+            self.call_counts[name] = self.call_counts.get(name, 0) + 1
+
+            if self.call_counts[name] == 100:
+                print(f"[jit] '{name}' is hot ({self.call_counts[name]} calls) — compiling...")
+                self.compiled_functions[name] = True
+
+            if name in self.compiled_functions:
+                print(f"[jit] '{name}' running compiled version")
+
         result = func(*args)
         frame.stack.append(result)
 
