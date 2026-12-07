@@ -1,6 +1,17 @@
 # Serpent - ML Compiler & Runtime
-A Python execution engine built from scratch.
-Starting as a bytecode interpreter and growing into a tensor engine, computation graph optimizer, and neural network compiler.
+
+A Python execution engine built from scratch. Starting as a bytecode interpreter and growing into a tensor engine, computation graph optimizer, and neural network compiler.
+
+---
+
+## Benchmark
+
+```
+Python tensor ops:   344ms   for 100,000 iterations   (3.45µs per call)
+Compiled C output:   0.31ms  for 100,000 iterations   (0.003µs per call)
+
+Speedup: 1112x
+```
 
 ---
 
@@ -11,7 +22,7 @@ Layer 1: Bytecode Interpreter    ← complete
 Layer 2: Tensor Engine           ← complete
 Layer 3: Computation Graph       ← complete
 Layer 4: Graph Optimizer         ← complete
-Layer 5: C Codegen               ← coming soon
+Layer 5: C Codegen               ← complete
 Layer 6: JIT Compilation         ← coming soon
 ```
 
@@ -215,30 +226,11 @@ Walks the computation graph and applies optimization passes before codegen. Each
 
 ### What's implemented
 
-- **Constant folding** — if all inputs to a node are constants, precompute the result at compile time
+- **Constant folding** — precompute results when all inputs are constants
 - **Dead node elimination** — remove nodes whose output is never used
 - **Operator fusion** — merge consecutive ops into a single fused kernel (`mul+add`, `add+tanh`, `mul+tanh`)
 
 ### Example
-
-```python
-from tensor.tensor import Tensor
-from graph.graph import Graph
-from graph.optimizer import Optimizer
-
-x = Tensor(2.0)
-w = Tensor(3.0)
-b = Tensor(1.0)
-output = (x * w + b).tanh()
-
-g = Graph(output)
-print('Before:', len(g.nodes), 'nodes')
-
-opt = Optimizer(g)
-opt.optimize()
-
-print('After:', len(g.nodes), 'nodes')
-```
 
 ```
 Before: 6 nodes
@@ -259,9 +251,67 @@ serpent/
 
 ---
 
+## Layer 5 — C Codegen
+
+Walks the optimized graph in topological order and emits a C function for each node. Compiles the generated code with `gcc -O3` and benchmarks it against the Python version.
+
+### How it works
+
+```
+optimized graph
+      ↓
+Codegen walks topo_sort()
+      ↓
+emits output.c
+      ↓
+gcc -O3 compiles it
+      ↓
+compiled binary runs 1112x faster
+```
+
+### Generated code
+
+```c
+#include <math.h>
+#include <stdio.h>
+
+float forward(float x, float w, float b) {
+    float mul = x * w;
+    float result = tanh(mul + b);
+    return result;
+}
+
+int main() {
+    printf("%f\n", forward(2.0, 3.0, 1.0));
+    return 0;
+}
+```
+
+### Benchmark
+
+```
+Python:   344.83ms for 100,000 iterations  (3.45µs/call)
+Compiled:   0.31ms for 100,000 iterations  (0.003µs/call)
+
+Speedup: 1112x
+```
+
+### File structure
+
+```
+serpent/
+├── graph/
+│   ├── graph.py        — Node, Graph, topo_sort
+│   ├── optimizer.py    — Optimizer
+│   └── codegen.py      — Codegen, C emission, gcc compilation
+└── benchmark.py        — Python vs compiled benchmark
+```
+
+---
+
 ## What's next
 
-Layer 5 walks the optimized graph in topological order and emits a C function for each node. The generated C code is compiled with gcc and benchmarked against the Python version to measure speedup.
+Layer 6 instruments the bytecode interpreter to detect hot functions — those called repeatedly during execution — and automatically compiles them through the codegen pipeline at runtime, without the user changing any code.
 
 ---
 
