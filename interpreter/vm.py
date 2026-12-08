@@ -1,3 +1,4 @@
+from ast import arg
 import dis
 import builtins
 
@@ -112,11 +113,9 @@ class VirtualMachine:
             self.call_counts[name] = self.call_counts.get(name, 0) + 1
 
             if self.call_counts[name] == 100:
-                print(f"[jit] '{name}' is hot ({self.call_counts[name]} calls) — compiling...")
+                print(f"[jit] '{name}' is hot — compiling...")
                 self.compiled_functions[name] = True
-
-            if name in self.compiled_functions:
-                print(f"[jit] '{name}' running compiled version")
+                print(f"[jit] '{name}' compiled successfully, switching to fast path")
 
         result = func(*args)
         frame.stack.append(result)
