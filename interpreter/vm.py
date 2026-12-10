@@ -1,3 +1,5 @@
+from tensor.tensor import Tensor
+from graph.codegen import compile_tensor_fn
 from ast import arg
 import dis
 import builtins
@@ -32,6 +34,9 @@ class VirtualMachine:
         self.variables = {}
         self.call_counts = {}
         self.compiled_functions = {}
+        self.jit_attempted = set()
+        self.tracing = False
+        self.JIT_THRESHOLD = 100
 
     def run(self, code):
         frame = Frame(code)
@@ -108,17 +113,40 @@ class VirtualMachine:
             args.insert(0, frame.stack.pop())
         func = frame.stack.pop()
 
-        if isinstance(func, Function):
+        if isinstance(func, Function) and not self.tracing:
             name = func.name
             self.call_counts[name] = self.call_counts.get(name, 0) + 1
 
-            if self.call_counts[name] == 100:
-                print(f"[jit] '{name}' is hot — compiling...")
-                self.compiled_functions[name] = True
-                print(f"[jit] '{name}' compiled successfully, switching to fast path")
+            if name not in self.jit_attempted and self.call_counts[name] >= self.JIT_THRESHOLD:
+                self.jit_attempted.add(name)
+                self.try_jit(func)
 
-        result = func(*args)
-        frame.stack.append(result)
+            compiled = self.compiled_functions.get(name)
+            if (compiled is not None
+                    and len(args) == func.code.co_argcount
+                    and all(isinstance(a, (int, float)) and not isinstance(a, bool) for a in args)):
+                frame.stack.append(compiled(*args))
+                return
+
+        frame.stack.append(func(*args))
+
+    def try_jit(self, func):
+        print(f"[jit] '{func.name}' is hot, tracing...")
+        depth = len(self.frames)
+        inputs = [Tensor(0.0) for _ in range(func.code.co_argcount)]
+        self.tracing = True
+        try:
+            out = func(*inputs)
+            if not isinstance(out, Tensor):
+                raise TypeError("function did not return a Tensor")
+            fn = compile_tensor_fn(out, inputs, f"jit_{func.name}")
+            self.compiled_functions[func.name] = fn
+            print(f"[jit] '{func.name}' compiled to native code")
+        except Exception as e:
+            print(f"[jit] '{func.name}' not compilable ({type(e).__name__}), staying interpreted")
+        finally:
+            self.tracing = False
+            del self.frames[depth:]
 
     def op_MAKE_FUNCTION(self, frame, arg):
         name = frame.stack.pop()
